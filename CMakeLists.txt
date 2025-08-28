@@ -37,9 +37,6 @@ find_package(glog REQUIRED)
 
 # Google测试框架
 find_package(GTest REQUIRED)
-include(GoogleTest)
-
-enable_testing()
 
 # 在 CMake 构建的 build 目录下 定义子目录 log，用于存放测试日志文件
 set(DIR_LOG ${CMAKE_BINARY_DIR}/log)
@@ -60,12 +57,13 @@ aux_source_directory(${DIR_ROOT}/Source/Dataset DIR_Dataset)
 
 # 收集测试源文件
 aux_source_directory(${DIR_ROOT}/Test DIR_Test)
-aux_source_directory(${DIR_ROOT}/Test/Test_Utils DIR_Utils)
-aux_source_directory(${DIR_ROOT}/Test/Test_Tensor DIR_Tensor)
-aux_source_directory(${DIR_ROOT}/Test/Test_Layer DIR_Layer)
-aux_source_directory(${DIR_ROOT}/Test/Test_Optimizer DIR_Optimizer)
-aux_source_directory(${DIR_ROOT}/Test/Test_Network DIR_Network)
-aux_source_directory(${DIR_ROOT}/Test/Test_Dataset DIR_Dataset)
+aux_source_directory(${DIR_ROOT}/Test/Test_Utils DIR_Test_Utils)
+aux_source_directory(${DIR_ROOT}/Test/Test_Tensor DIR_Test_Tensor)
+aux_source_directory(${DIR_ROOT}/Test/Test_Layer DIR_Test_Layer)
+aux_source_directory(${DIR_ROOT}/Test/Test_Optimizer DIR_Test_Optimizer)
+aux_source_directory(${DIR_ROOT}/Test/Test_Graph DIR_Test_Graph)
+aux_source_directory(${DIR_ROOT}/Test/Test_Network DIR_Test_Network)
+aux_source_directory(${DIR_ROOT}/Test/Test_Dataset DIR_Test_Dataset)
 
 # ============================================================================
 # 构建目标: 构建库，包含头文件，链接依赖库, 构建.exe文件，包含头文件，链接依赖库
@@ -74,7 +72,6 @@ aux_source_directory(${DIR_ROOT}/Test/Test_Dataset DIR_Dataset)
 # 1. 静态库构建：用于静态链接，减少运行时依赖
 add_library(SNN_Static STATIC 
     ${DIR_Utils}
-    # ${DIR_Memory}
     ${DIR_Tensor}
     ${DIR_Layer}
     ${DIR_Optimizer}
@@ -91,8 +88,11 @@ target_link_libraries(SNN_Static PUBLIC glog::glog)
 # 3. 构建可执行文件：用于单元测试
 add_executable(SNN_Test 
     ${DIR_Test}
+    ${DIR_Test_Utils}
     ${DIR_Test_Tensor}
     ${DIR_TEST_Layer}
+    ${DIR_TEST_Optimizer}
+    ${DIR_TEST_Graph}
     ${DIR_TEST_Network}
     ${DIR_TEST_Dataset}
 )
@@ -101,10 +101,8 @@ target_link_libraries(SNN_Test PRIVATE
     SNN_Static  # 使用静态库进行测试
     glog::glog   # 虽然在 SNN_Static 中已经链接了glog::glog,但因为在这里使用的是 PRIVATE，因此需要显示链接
     GTest::gtest
-    GTest::gtest_main
+    # GTest::gtest_main #只链接程序，不创建main函数
 )
-
-gtest_discover_tests(SNN_Test)
 
 # 设置默认构建类型为Debug（如果未指定）
 if(NOT CMAKE_BUILD_TYPE)
