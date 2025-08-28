@@ -1,0 +1,42 @@
+// `launch.json` 是 VSCode 的调试配置文件，定义了如何启动和调试程序。它包含了调试器类型、程序路径、参数、环境变量等调试相关的所有配置。
+// {
+//     // 使用 IntelliSense 了解相关属性。 
+//     // 悬停以查看现有属性的描述。
+//     // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+//     "version": "0.2.0",
+//     "configurations": [
+//     ]
+// }
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name":"Debug SNN",         // 调试配置的显示名称,在调试面板中区分不同的调试配置
+            "type":"cppdbg",            // 指定调试器类型:["cppdbg": C/C++ 调试器,适用于GDB/LLDB] ["cppvsdbg": Visual Studio 调试器（Windows）] ["node": Node.js 调试器]
+            "request":"launch",         // 调试请求类型:[`launch`: 启动新进程进行调试] [`attach`: 附加到已运行的进程]
+            "program":"${workspaceFolder}/build/SNN_Test.exe",    // 指定要调试的可执行文件路径:变量名替换[`${workspaceFolder}`: 工作区根目录] [`${file}`: 当前打开的文件] [`${fileBasename}`: 当前文件名（不含路径）] [`${fileDirname}`: 当前文件所在目录]
+            "args":[],                  // 传递给程序的命令行参数:格式(字符串数组，每个元素是一个参数),使用场景(测试不同的程序参数组合),例如("args": ["--test", "--verbose"])
+            "stopAtEntry":false,
+            "cwd":"${workspaceFolder}/build",// 设置程序运行时的工作目录,通常是工作区根目录,使用场景:程序需要读取相对路径文件时
+            "environment":[],           // 环境配置
+            "externalConsole":false,    // 是否启用程序输出的外部终端窗口
+            "MIMode":"gdb",             // 外部终端窗口: 可选值[`gdb`: GNU调试器] [`lldb`: LLVM调试器],根据编译器选择（GCC用gdb，Clang用lldb）
+            "miDebuggerPath":"C:/Programs/mingw64/bin/gdb.exe", //需要指定完整路径，当指定为"gdb"时，有可能无法正常进入调试状态(断点无法命中)
+            // 调试器启动时执行的命令
+            "setupCommands":[
+                // 显示对象类型
+                {
+                    "text": "-gdb-set print object on",
+                    "description": "Set print object on",
+                    "ignoreFailures": true
+                },
+                // 启用美化打印
+                {
+                    "text": "-enable-pretty-printing",
+                    "description": "Enable pretty-printing for gdb",
+                    "ignoreFailures": true
+                },
+            ],
+        }
+    ]
+}
