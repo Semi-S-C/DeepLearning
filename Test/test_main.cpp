@@ -4,11 +4,11 @@
 
 // 初始化glog日志系统
 void initializeLogging() {
-    google::InitGoogleLogging("Kits_Test");
+    google::InitGoogleLogging("SNN_Test");
     google::SetLogDestination(google::GLOG_INFO, "log/test_info_");
     google::SetLogDestination(google::GLOG_WARNING, "log/test_warning_");
     google::SetLogDestination(google::GLOG_ERROR, "log/test_error_");
-    FLAGS_alsologtostderr = true; // 同时输出到控制台
+    // FLAGS_alsologtostderr = true; // 同时输出到控制台
     FLAGS_colorlogtostderr = true; // 彩色输出
 }
 

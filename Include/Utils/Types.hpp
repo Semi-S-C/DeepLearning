@@ -51,6 +51,11 @@ template<typename T> using Vec = std::vector<T>;
 template <typename T> using uptr = std::unique_ptr<T>;
 template <typename T> using sptr = std::shared_ptr<T>;
 template <typename T> using wptr = std::weak_ptr<T>;
+
+template <typename T> using vecuptr = std::vector<std::unique_ptr<T>>;
+template <typename T> using vecsptr = std::vector<std::shared_ptr<T>>;
+template <typename T> using vecwptr = std::vector<std::weak_ptr<T>>;
+
 // 智能指针创建
 template <typename T, typename... Args> uptr<T> make_uptr(Args&&... args) { return std::make_unique<T>(std::forward<Args>(args)...); }
 template <typename T, typename... Args> sptr<T> make_sptr(Args&&... args) { return std::make_shared<T>(std::forward<Args>(args)...); }
@@ -166,6 +171,10 @@ constexpr const char* toString(MemoryLayout layout) {
 }
 #pragma endregion
 
+#pragma region 类型判断
+// template<typename T, typename T2> bool isTypeof();
+
+#pragma endregion
 
 #pragma region 类型特征和工具
 
