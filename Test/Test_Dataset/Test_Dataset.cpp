@@ -55,6 +55,12 @@ TEST(DatasetMnist, Load) {
     dataset.load(false, false);
     auto images1 = dataset.getItems();
     auto labels1 = dataset.getLabels();
+
+    // 将标签转为 float 类型 的 独热编码
+    auto target = DatasetMnist<float>::createOneHot<float>(labels1, 10);
+    // target->summary();   //打印数据信息
+
+
     auto image1 = images1[100];   // shared_ptr 可复制, 因此这里使用 auto
     // auto& image = images[100];  // unique_ptr 不能复制, 因此这里使用 auto& 不转移所有权，只引用
     EXPECT_EQ(images1.size(), 60000);

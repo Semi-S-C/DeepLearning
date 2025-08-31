@@ -282,12 +282,13 @@ private:
     }
 #pragma endregion
 
+public:
 #pragma region 静态函数
     // 将标签转为独热编码
-    template<typename _Tp> static std::unique_ptr<Tensor<_Tp>> createOneHot(const std::vector<unsigned char>& labels, size_t numClasses){
-        std::unique_ptr<Tensor<_Tp>> oneHot = std::make_unique<Tensor<_Tp>>(Tensor<_Tp>(labels.size(), numClasses));
+    template<typename _Tp> static std::shared_ptr<Tensor<_Tp>> createOneHot(const std::vector<unsigned char>& labels, size_t numClasses){
+        std::shared_ptr<Tensor<_Tp>> oneHot = std::make_shared<Tensor<_Tp>>(labels.size(), numClasses);
         for (size_t i = 0; i < labels.size(); i++) {
-            oneHot[{i, labels[i]}] = _Tp{1};
+            (*oneHot)[{i, labels[i]}] = _Tp{1};
         }
         return std::move(oneHot);
     }
