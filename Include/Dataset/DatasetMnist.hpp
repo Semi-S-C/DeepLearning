@@ -285,6 +285,16 @@ private:
 public:
 #pragma region 静态函数
     // 将标签转为独热编码
+    template<typename _Tp> static std::vector<std::shared_ptr<Tensor<_Tp>>> toOneHot(const std::vector<unsigned char>& labels, size_t numClasses){
+        std::vector<std::shared_ptr<Tensor<_Tp>>> oneHotList;
+        for (size_t i = 0; i < labels.size(); i++) {
+            std::shared_ptr<Tensor<_Tp>> oneHot = std::make_shared<Tensor<_Tp>>(T{0}, Vec<Size>{numClasses});    // 注意这里需要将数据初始化为-
+            (*oneHot)[labels[i]] = _Tp{1};
+            oneHotList.push_back(std::move(oneHot));
+        }
+        return oneHotList;
+    }
+    // 将标签转为独热编码
     template<typename _Tp> static std::shared_ptr<Tensor<_Tp>> createOneHot(const std::vector<unsigned char>& labels, size_t numClasses){
         std::shared_ptr<Tensor<_Tp>> oneHot = std::make_shared<Tensor<_Tp>>(labels.size(), numClasses);
         for (size_t i = 0; i < labels.size(); i++) {

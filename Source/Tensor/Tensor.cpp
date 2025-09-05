@@ -44,6 +44,16 @@ namespace SNN {
     template <typename T> Tensor<T> Tensor<T>::Randn(const T& min, const T& max, Size rows, Size cols, SNN::Device device, MemoryLayout layout) { Tensor<T> t(rows, cols, device, layout); t.initData(min, max); return t; }
     template <typename T> Tensor<T> Tensor<T>::Randn(const T& min, const T& max, Size channels, Size rows, Size cols, SNN::Device device, MemoryLayout layout) { Tensor<T> t(channels, rows, cols, device, layout); t.initData(min, max); return t; }
     template <typename T> Tensor<T> Tensor<T>::Randn(const T& min, const T& max, const Vec<Size>& shape, SNN::Device device, MemoryLayout layout) { Tensor<T> t(shape, device, layout); t.initData(min, max); return t; }
+
+    // 对 Tensor 进行广播, 返回一个二维矩阵
+    template <typename T> Tensor<T> Tensor<T>::Broadcast(const Tensor<T>& input, Size size, SNN::Device device, MemoryLayout layout) { // { Tensor<T> t(input, size, device, layout); return t; }
+        Tensor<T> t(size, input.size(), device, layout); 
+        T* src = input.data(); T* dst = t.data();
+        size_t count = input.size();
+        for (size_t i = 0; i < size; i++) { ::memcpy(dst + i * count, src, count * sizeof(T)); }
+        return t;
+    }
+
     // // 将内存初始化为0
     // template <typename T> Tensor<T> Tensor<T>::Zero(T value, Size size, Device device, MemoryLayout layout) { return Tensor<T>::Create(T{0}, size, device, layout); }
     // template <typename T> Tensor<T> Tensor<T>::Zero(T value, Size rows, Size cols, Device device, MemoryLayout layout) { return Tensor<T>::Create(T{0}, rows, cols, device, layout); }
@@ -108,6 +118,17 @@ namespace SNN {
         this->data_ = this->allocate(count_, MEMORY_ALIGNMENT); // 分配存储
         this->strides_ = calcStrides(shape_, layout_); // 计算步长
         this->data_ = (value); // 数据初始化: 使用单参数版本进行全填充
+    }
+    // 对 Tensor 进行广播
+    template <typename T> Tensor<T>::Tensor(const Tensor<T>& input, Size size, SNN::Device device, MemoryLayout layout): device_(device), layout_(layout) {
+        this->shape_ = Vec<Size>{size, input.Shape().size()};
+        this->shape_.push_back(size);        // 在最前面加一个维度
+        this->shape_.insert(this->shape_.end(), input.Shape().begin(), input.Shape().end());
+        this->count_ = size * input.size();//::accumulate(shape_.begin(), shape_.end(), size_t(1), std::multiplies<size_t>());
+        this->data_ = this->allocate(count_, MEMORY_ALIGNMENT); // 分配存储
+        this->strides_ = calcStrides(shape_, layout_); // 计算步长
+        // 初始化数据
+        for (size_t i = 0; i < size; i++) { ::memcpy(this->data_ + i * input.size(), input.data(), input.size()); }
     }
 
     // 拷贝构造和移动构造
@@ -316,27 +337,39 @@ namespace SNN {
 #pragma endregion
 
 #pragma region 属性
+    // 获取数据指针
+    template<typename T> T* Tensor<T>::data() { return data_; }
+    // 获取数据指针
+    template<typename T> T* Tensor<T>::data() const { return data_; }
     // 检查张量数据是否为空
     template<typename T> bool Tensor<T>::empty() const { return count_ == 0; }
     // 获取张量中元素的总数: 用途：内存分配和管理; 循环遍历所有元素; 计算存储空间大小; 验证数据完整性
     template<typename T> Size Tensor<T>::size() const { return count_; }
     // 获取张量的行数(高度维度): 在深度学习中的含义：对于图像数据：表示图像的高度(像素数); 对于权重矩阵：表示输入特征的维度; 对于特征图：表示特征图的高度
     template<typename T> Size Tensor<T>::rows() const {
-        const size_t dims = shape_.size();
-        if (dims == 0) { return 0; }
-        if (dims == 3) { return shape_[1]; }
-        if (dims == 2) { return shape_[0]; }
-        // dims == 1
-        return 1;
+        // return (shape_.size() == 0) ? 0 : (shape_.size() == 1 ? 1 : shape_[0]);
+        size_t row = (shape_.size() == 0) ? 0 : (shape_.size() == 1 ? 1 : shape_[0]);
+        return row;
+        // const size_t dims = shape_.size();
+        // if (dims == 0) { return 0; }
+        // if (dims == 3) { return shape_[1]; }
+        // if (dims == 2) { return shape_[0]; }
+        // return 1;
     }
     // 获取张量的列数(宽度维度): 在深度学习中的含义：对于图像数据：表示图像的宽度(像素数); 对于权重矩阵：表示输出特征的维度; 对于特征图：表示特征图的宽度
     template<typename T> Size Tensor<T>::cols() const {
-        const size_t dims = shape_.size();
-        if (dims == 0) { return 0; }
-        if (dims == 3) { return shape_[2]; }
-        if (dims == 2) { return shape_[1]; }
-        // dims == 1
-        return shape_[0];
+        if (shape_.size() == 0) return 0;
+        if (shape_.size() == 1) return shape_[0];
+        size_t columns = shape_[1];
+        for (size_t i = 2; i < shape_.size(); i++) columns *= shape_[i];
+        return columns;
+     
+        
+        // const size_t dims = shape_.size();
+        // if (dims == 0) { return 0; }
+        // if (dims == 3) { return shape_[2]; }
+        // if (dims == 2) { return shape_[1]; }
+        // return shape_[0];
     }
     // 获取张量的通道数(深度维度): 在深度学习中的含义：对于RGB图像：通常为3(红、绿、蓝通道); 对于灰度图像：通常为1; 对于特征图：表示特征的数量或滤波器的数量; 对于卷积核：表示输入通道数或输出通道数
     template<typename T> Size Tensor<T>::channels() const {
@@ -525,7 +558,7 @@ namespace SNN {
     //     std::cout << std::endl << "}" << std::endl;
     // }
 
-    template<typename T> void Tensor<T>::summary(uint16_t base, uint16_t alignSize, int decimal) const {
+    template<typename T> void Tensor<T>::summary(int decimal, uint16_t base, uint16_t alignSize) const {
             using std::size_t;
 
             // 头部信息
@@ -906,6 +939,7 @@ namespace SNN {
     // void Tensor<T>::fill(const T& value){ std::fill(begin(), end(), value); }
 #pragma endregion
 
+
 #pragma region 功能函数
     // 获取张量数据的最大、最小值
     template<typename T> std::pair<T, T> Tensor<T>::minMax() const {
@@ -995,8 +1029,7 @@ namespace SNN {
 
 #pragma region 静态函数
     // 静态函数：根据形状和布局计算步长
-    template<typename T>
-    Vec<Stride> Tensor<T>::calcStrides(const Vec<Size>& shape, MemoryLayout layout){
+    template<typename T> Vec<Stride> Tensor<T>::calcStrides(const Vec<Size>& shape, MemoryLayout layout){
         if (shape.empty()) { return {}; }
 
         Vec<Stride> strides(shape.size());
@@ -1024,6 +1057,33 @@ namespace SNN {
         }
 
         return strides;
+    }
+#pragma endregion
+
+#pragma region 静态函数_矩阵计算
+    // 张量矩阵乘法
+    template<typename T> Tensor<T> Tensor<T>::Mult(const Tensor<T>& left, const Tensor<T>& right) {
+        if (left.empty() || right.empty()) throw std::runtime_error("Cannot perform Mult compute, The tensor data is empty.");
+        if (left.cols() != right.rows()) throw std::runtime_error("Cannot perform Mult compute, The number of left columns is not equal to the number of right rows");
+        Tensor<T> result(left.rows(), right.cols());
+        // T* dstData = result.data();
+        // T* leftData = result.data();
+        // T* rightData = result.data();
+        // 遍历 left 行
+        for (size_t i = 0; i < left.rows(); ++i) {
+            // 遍历 right 列
+            for (size_t j = 0; j < right.cols(); ++j) {
+                T value = T{0};   //计算第1列第1个值ef
+                // 因为 left 列 和 right 行 相等，所以这里用k同时遍历 left 列 和 right 行，
+                for (size_t k = 0; k < left.cols(); ++k) {
+                    // 计算第1行第1列的值
+                    value += left[{i, k}] * right[{k, j}];
+                }
+                // 放入结果
+                result[{i, j}] = value;
+            }
+        }
+        return result;
     }
 #pragma endregion
 

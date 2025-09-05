@@ -50,6 +50,7 @@ file(MAKE_DIRECTORY ${DIR_LOG})
 aux_source_directory(${DIR_ROOT}/Source/Utils DIR_Utils)
 aux_source_directory(${DIR_ROOT}/Source/Tensor DIR_Tensor)
 aux_source_directory(${DIR_ROOT}/Source/Layer DIR_Layer)
+aux_source_directory(${DIR_ROOT}/Source/Loss DIR_Loss)
 aux_source_directory(${DIR_ROOT}/Source/Optimizer DIR_Optimizer)
 aux_source_directory(${DIR_ROOT}/Source/Graph DIR_Graph)
 aux_source_directory(${DIR_ROOT}/Source/Network DIR_Network)
@@ -60,6 +61,7 @@ aux_source_directory(${DIR_ROOT}/Test DIR_Test)
 aux_source_directory(${DIR_ROOT}/Test/Test_Utils DIR_Test_Utils)
 aux_source_directory(${DIR_ROOT}/Test/Test_Tensor DIR_Test_Tensor)
 aux_source_directory(${DIR_ROOT}/Test/Test_Layer DIR_Test_Layer)
+aux_source_directory(${DIR_ROOT}/Test/Test_Loss DIR_Test_Loss)
 aux_source_directory(${DIR_ROOT}/Test/Test_Optimizer DIR_Test_Optimizer)
 aux_source_directory(${DIR_ROOT}/Test/Test_Graph DIR_Test_Graph)
 aux_source_directory(${DIR_ROOT}/Test/Test_Network DIR_Test_Network)
@@ -74,6 +76,7 @@ add_library(SNN_Static STATIC
     ${DIR_Utils}
     ${DIR_Tensor}
     ${DIR_Layer}
+    ${DIR_Loss}
     ${DIR_Optimizer}
     ${DIR_Graph}
     ${DIR_Network}
@@ -90,11 +93,12 @@ add_executable(SNN_Test
     ${DIR_Test}
     ${DIR_Test_Utils}
     ${DIR_Test_Tensor}
-    ${DIR_TEST_Layer}
-    ${DIR_TEST_Optimizer}
-    ${DIR_TEST_Graph}
-    ${DIR_TEST_Network}
-    ${DIR_TEST_Dataset}
+    ${DIR_Test_Layer}
+    ${DIR_Test_Loss}
+    ${DIR_Test_Optimizer}
+    ${DIR_Test_Graph}
+    ${DIR_Test_Network}
+    ${DIR_Test_Dataset}
 )
 # 链接库和测试框架到测试程序 (必须在构建目标创建之后)
 target_link_libraries(SNN_Test PRIVATE 
@@ -102,6 +106,37 @@ target_link_libraries(SNN_Test PRIVATE
     glog::glog   # 虽然在 SNN_Static 中已经链接了glog::glog,但因为在这里使用的是 PRIVATE，因此需要显示链接
     GTest::gtest
     # GTest::gtest_main #只链接程序，不创建main函数
+)
+
+# ============================================================================
+# gprof 支持（可选）
+# ============================================================================
+option(ENABLE_GPROF "Enable gprof profiling support (-pg)" OFF)
+
+if(ENABLE_GPROF)
+    message(STATUS "gprof profiling enabled: compiling with -pg")
+    # 编译和链接都需要 -pg
+    target_compile_options(SNN_Static PRIVATE -pg)
+    target_compile_options(SNN_Test PRIVATE -pg)
+    target_link_options(SNN_Static PRIVATE -pg)
+    target_link_options(SNN_Test PRIVATE -pg)
+endif()
+
+# 自定义目标：运行测试生成 gmon.out
+add_custom_target(run_snn_test
+    COMMAND $<TARGET_FILE:SNN_Test>
+    DEPENDS SNN_Test
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running SNN_Test to produce gmon.out"
+)
+
+# 自定义目标：使用 gprof 生成分析报告
+add_custom_target(gprof_report
+    COMMAND ${CMAKE_COMMAND} -E echo "Generating gprof report -> gprof_analysis.txt"
+    COMMAND gprof $<TARGET_FILE:SNN_Test> gmon.out > gprof_analysis.txt
+    DEPENDS SNN_Test
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMENT "Running gprof on SNN_Test + gmon.out"
 )
 
 # 设置默认构建类型为Debug（如果未指定）

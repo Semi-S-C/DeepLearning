@@ -43,6 +43,8 @@ public:
     static Tensor<T> Randn(const T& min, const T& max, Size rows, Size cols, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
     static Tensor<T> Randn(const T& min, const T& max, Size channels, Size rows, Size cols, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
     static Tensor<T> Randn(const T& min, const T& max, const Vec<Size>& shape, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
+    // 对 Tensor 进行广播
+    static Tensor<T> Broadcast(const Tensor<T>& t, Size size, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
     // // 将内存初始化为0
     // static Tensor<T> Zero(Size size, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);// { return Tensor<T>::Create(T{0}, size, device, layout); }
     // static Tensor<T> Zero(Size rows, Size cols, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);// { return Tensor<T>::Create(T{0}, rows, cols, device, layout); }
@@ -69,6 +71,11 @@ public:
     // 从形状和初始值构造 张量
     explicit Tensor(const T& value, const Vec<Size>& shapes, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
 
+    // 从形状和初始值构造 张量
+    explicit Tensor(T* value, const Vec<Size>& shapes, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
+
+    // 对 Tensor 进行广播
+    explicit Tensor(const Tensor<T>& input, Size size, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
     // 显示构造函数: 创建向量形式的张量，如偏置项、一维卷积核等
     // explicit Tensor(T* ptr, Size size, Device device = Device::CPU, MemoryLayout layout = MemoryLayout::RowMajor);
     // 
@@ -136,8 +143,10 @@ public:
 #pragma endregion
 
 #pragma region 属性函数
-    // // 获取数据指针
-    // constexpr T* data() { return data_; }
+    // 获取数据指针
+    T* data();
+    // 获取数据指针
+    T* data() const;
     // 检查张量数据是否为空
     bool empty() const;
     // 获取张量中元素的总数: 用途：内存分配和管理; 循环遍历所有元素; 计算存储空间大小; 验证数据完整性
@@ -157,6 +166,8 @@ public:
 
     // 获取张量的拷贝:[isCopyData: 是否复制张量数据]
     Tensor<T> Clone(bool isCopyData) const;
+    // 打印张量数据内容 [base: 进制格式(默认10进制), 只支持8、10、16进制] [alignSize: 对齐格式(默认4位对齐)]
+    void summary(int decimal = 5, uint16_t base = 10, uint16_t alignSize = 4) const;
     // //
     // Size planes() const;
 
@@ -251,6 +262,9 @@ public:
     std::pair<T, T> minMax() const;
     // 获取张量数据的最大、最小值的索引位置
     // std::pair<T, T> minMaxLoc() const;
+
+    // // 广播
+    // Tensor<T> broadcast() const;
 #pragma endregion
 
 private:
@@ -278,6 +292,11 @@ public:
 #pragma region 静态函数
     // 静态函数：根据形状和布局计算步长
     static Vec<Stride> calcStrides(const Vec<Size>& shape, MemoryLayout layout);
+#pragma endregion
+
+#pragma region 静态函数_矩阵计算
+    // 张量矩阵乘法
+    static Tensor<T> Mult(const Tensor<T>& left, const Tensor<T>& right);
 #pragma endregion
 
 
