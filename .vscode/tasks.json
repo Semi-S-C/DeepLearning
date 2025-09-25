@@ -1,0 +1,108 @@
+{
+    "version": "2.0.0",  // tasks.json 的版本号，固定使用 "2.0.0"
+
+    "tasks": [
+        {
+            // 任务标签，用于 VS Code 界面识别
+            "label": "CMake: Build with gprof",
+
+            // 任务类型为 shell，即通过命令行执行
+            "type": "shell",
+
+            // 具体要执行的命令，这里是 cmake，用于配置工程
+            "command": "cmake",
+
+            // 命令参数
+            "args": [
+                "-S", ".",                      // -S 指定源代码目录，这里是当前目录
+                "-B", "build",                  // -B 指定构建目录，这里是 build 文件夹
+                "-DCMAKE_BUILD_TYPE=Debug",     // 设置 CMake 构建类型为 Debug
+                "-DENABLE_GPROF=ON"             // 开启我们在 CMakeLists.txt 里定义的 gprof 开关
+            ],
+
+            // 不使用 VS Code 问题匹配器
+            "problemMatcher": [],
+
+            // 任务分组，属于构建类别
+            "group": "build",
+
+            // 任务详细描述，提示用户任务作用
+            "detail": "Configure project with Debug + gprof enabled"
+        },
+        {
+            "label": "CMake: Compile",
+            "type": "shell",
+            // 执行 cmake --build 编译工程
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build"        // 指定构建目录
+            ],
+            "problemMatcher": [],
+            "group": "build",
+
+            // 依赖于上一步的配置任务，确保先执行配置
+            "dependsOn": "CMake: Build with gprof",
+
+            "detail": "Compile the project"
+        },
+        {
+            "label": "Run SNN_Test",
+            "type": "shell",
+            // 调用 cmake 构建目标 run_snn_test，实际上会运行 SNN_Test.exe
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build",
+                "--target",
+                "run_snn_test"    // 之前在 CMakeLists.txt 里定义的自定义目标
+            ],
+            "problemMatcher": [],
+            "group": "test",
+
+            // 依赖编译任务，确保程序已经生成
+            "dependsOn": "CMake: Compile",
+
+            "detail": "Run SNN_Test to generate gmon.out"
+        },
+        {
+            "label": "Generate gprof report",
+            "type": "shell",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "build",
+                "--target",
+                "gprof_report"    // 调用自定义目标生成 gprof_analysis.txt
+            ],
+            "problemMatcher": [],
+            "group": "test",
+
+            // 依赖运行任务，确保 gmon.out 已生成
+            "dependsOn": "Run SNN_Test",
+
+            "detail": "Generate gprof_analysis.txt from gmon.out"
+        },
+        {
+            "label": "Build + Run + gprof report",
+            // 依赖顺序执行多个任务
+            "dependsOrder": "sequence",
+
+            // 依赖前面四个任务，按顺序执行
+            "dependsOn": [
+                "CMake: Build with gprof",
+                "CMake: Compile",
+                "Run SNN_Test",
+                "Generate gprof report"
+            ],
+
+            // 任务分组，设置为默认构建任务
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+
+            "detail": "One-step: configure, build, run and generate gprof report"
+        }
+    ]
+}

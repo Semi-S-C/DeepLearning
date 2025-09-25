@@ -265,6 +265,9 @@ public:
 
     // // 广播
     // Tensor<T> broadcast() const;
+
+    // 获取张量的转置矩阵
+    Tensor<T> transpose() const;
 #pragma endregion
 
 private:
@@ -295,8 +298,21 @@ public:
 #pragma endregion
 
 #pragma region 静态函数_矩阵计算
-    // 张量矩阵乘法
-    static Tensor<T> Mult(const Tensor<T>& left, const Tensor<T>& right);
+    // 张量矩阵乘法计算
+    static Tensor<T> mult(const Tensor<T>& left, const Tensor<T>& right);
+    // 张量矩阵对数计算
+    static Tensor<T> log(const Tensor<T>& input);
+    // 张量矩阵求和计算:计算张量中所有元素值的和
+    static T sum(const Tensor<T>& input);
+
+   
+#pragma endregion
+
+#pragma region 静态函数_数值限制
+    // 张量数据裁剪：把超过边界的数据裁剪到边界范围内
+    static Tensor<T> clipToBounds(const Tensor<T>& input, const T minVal, const T maxVal);
+    // 张量数据缩放：把张量数据整体缩放至指定范围
+    static Tensor<T> scaleToRange(const Tensor<T>& input, const T minVal, const T maxVal);
 #pragma endregion
 
 

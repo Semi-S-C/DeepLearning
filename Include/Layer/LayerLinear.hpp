@@ -56,30 +56,54 @@ public:
 
 #pragma region 功能接口
     // 初始化层间梯度。在训练过程中，每次迭代开始前，需要清除上一次迭代中累积的梯度，以避免梯度累积导致的错误。调用 zeroGrad() 可以确保每次迭代的梯度是新的，从而正确计算当前迭代的梯度
-    void initGradient() override { weightGrad_.initData(T{0}); biasGrad_.initData(T{0}); }
+    void zeroGradient() override { weightGrad_.initData(T{0}); biasGrad_.initData(T{0}); }
     // 前向传播 输入 [N,in]，权重 [in,out]，偏置 [out]（按行广播）: 例如，如果输入的是一组数据(batchData)，则 N = batchSize, in 等于每个Item的数据大小
     std::shared_ptr<Tensor<T>> forward(const std::shared_ptr<Tensor<T>>& input) override {         // 缓存输入数据，用于反向传播
         // 参数验证: 输入矩阵行数 应该等于 权重矩阵列数
         if (input->Shape().size() != 2 || input->cols() != weight_.rows()) { throw std::runtime_error("Failure to forward: Input tensor not match the weight matrix."); }
-
-        // std::cout << "weight: " << std::endl;
-        // weight_.summary();
-
         cached_input_ = input; // input.Clone(true);  // 缓存输入数据指针 用于 backward
-        // const Size N = input->rows();
-        // const Size in = input->cols();
-        // const Size out = weight_.cols();
-        // std::shared_ptr<Tensor<T>> y = std::make_shared<Tensor<T>>(T{0}, N, out);
-        // bias_.summary();
         Tensor<T> batchBias = Tensor<T>::Broadcast(bias_, input->rows());
-        // batchBias.summary();
         std::shared_ptr<Tensor<T>> y = std::make_shared<Tensor<T>>(T{0}, input->rows(), weight_.cols());
-        // Tensor<T> result = Tensor<T>::Mult((*input), weight_);
-        (*y) = Tensor<T>::Mult((*input), weight_) + batchBias; // (*input) * weight_ + batchBias;
+        (*y) = Tensor<T>::mult((*input), weight_) + batchBias; // (*input) * weight_ + batchBias;
         return y;
-        // return input * weight_ + bias_;
-     }
+    }
+    // 反向传播：传入 grad_output [N,out]，返回 grad_input [N,in]，并累计 grad_weight/grad_bias
+    std::shared_ptr<Tensor<T>> backward(const std::shared_ptr<Tensor<T>>& grad_output) override {         // 缓存输入数据，用于反向传播
+        // 计算权重梯度：dW = X^T * dZ
+        // 1.数学原理：根据链式法则，权重梯度等于输入数据的转置乘以输出层的误差梯度
+        // 2.公式推导：
+        // 设前向传播公式为：Z = XW + b
+        //    其中：
+        //    X是输入矩阵(batch_size × input_size)
+        //    W是权重矩阵(input_size × output_size)
+        //    Z是输出矩阵(batch_size × output_size)
+        //    根据微积分中的链式法则，权重梯度dW = ∂L / ∂W = (∂L / ∂Z) * (∂Z / ∂W) = Xᵀ * dZ
+        // 3.维度分析：
+        // Xᵀ维度：(input_size × batch_size)
+        //    dZ维度：(batch_size × output_size)
+        //    矩阵乘法结果维度：(input_size × output_size)，这与权重矩阵W的维度一致
+        // 4.理解要点：
+        //    这个计算体现了误差如何通过网络反向传播
+        //    每个权重参数的梯度取决于对应的输入特征和输出误差
+        //    batch_size维度的乘积实现了对批量数据的梯度累加
+        //    转置操作Xᵀ是为了确保矩阵乘法的维度匹配
+        // 5.实际意义：
+        //    这个梯度将用于权重更新(W = W - η * dW)，使网络朝着减小损失函数的方向调整参数。
+        //    这种计算方式是神经网络训练的核心，通过自动微分实现了高效的参数优化
+        weightGrad_ = Tensor<T>::mult(cached_input_->transpose(),  (*grad_output));
+        // weightGrad_.summary();
 
+        // 计算偏置梯度：db = sum(dZ, axis=0) - 对每列求和
+        Tensor<T> ones = Tensor<T>(T{1}, Vec<Size>{1, grad_output->rows()});   // 创建一个行向量[1,N] = {1,1,1,1,1,...,1}
+        biasGrad_ = Tensor<T>::mult(ones,  (*grad_output)); // 对每列求和
+        // biasGrad_.summary();
+
+        // 计算输入梯度：dX = dZ * Wᵀ
+        std::shared_ptr<Tensor<T>> grad_input = std::make_shared<Tensor<T>>(grad_output->rows(), grad_output->cols()); // Tensor<T> grad_input(grad_output->rows(), weight_->rows());
+        (*grad_input) = Tensor<T>::mult((*grad_output),  weight_.transpose()); 
+        // (*grad_input).summary();
+        return grad_input;
+    }
 
     // 前向传播 输入 [N,in]，权重 [in,out]，偏置 [out]（按行广播）
     // Tensor<T> forward(const Tensor<T>& input) override { return input * weight_ + bias_; } // 计算加权和：Z = X * W + B

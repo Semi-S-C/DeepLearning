@@ -45,7 +45,7 @@ public:
 #pragma region 接口函数
     // 添加层
     virtual void addLayer(std::unique_ptr<Layer<T>> layer) { layers_.push_back(std::move(layer)); }
-    // 设置参数: [loss: 损失函数()] [optimizer: 优化器()] [learningRate: 学习率]
+    // 设置参数: [loss: 损失函数] [optimizer: 优化器] [learningRate: 学习率]
     virtual void setParam(std::string loss, std::string optimizer, size_t batchSize = 32, float learningRate = 0.001f) { loss_ = loss; optimizer_ = optimizer; batchSize_ = batchSize; learningRate_ = learningRate; }
     
     // // 设置损失函数

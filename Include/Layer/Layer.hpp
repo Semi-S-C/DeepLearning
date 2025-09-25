@@ -37,9 +37,11 @@ public:
 
 #pragma region 功能接口
     // 初始化层间梯度。在训练过程中，每次迭代开始前，需要清除上一次迭代中累积的梯度，以避免梯度累积导致的错误。调用 zeroGrad() 可以确保每次迭代的梯度是新的，从而正确计算当前迭代的梯度
-    virtual void initGradient() { }
+    virtual void zeroGradient() { }
     // 前向传播
     virtual std::shared_ptr<Tensor<T>> forward(const std::shared_ptr<Tensor<T>>& input) = 0;
+    // 反向传播
+    virtual std::shared_ptr<Tensor<T>> backward(const std::shared_ptr<Tensor<T>>& grad_output) = 0;
 
     // // 前向传播（单样本）
     // virtual Tensor<T> forward(const Tensor<T>& input) { return input.Clone(true); }

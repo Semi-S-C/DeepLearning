@@ -1,0 +1,3 @@
+// 单独测试 数据集
+./SNN_Test --gtest_filter=DatasetMnist.*
+

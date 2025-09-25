@@ -70,32 +70,27 @@ namespace SNN {
 
     // 显示构造函数: 创建向量形式的张量，如偏置项、一维卷积核等
     template<typename T> Tensor<T>::Tensor(Size size, SNN::Device device, MemoryLayout layout) : device_(device), layout_(layout) {
-        this->shape_ = Vec<Size>{size};
+        this->shape_ = Vec<Size>{1, size};
         this->count_ = std::accumulate(shape_.begin(), shape_.end(), size_t(1), std::multiplies<size_t>());
         this->data_ = this->allocate(count_, MEMORY_ALIGNMENT); // 分配存储
         this->strides_ = calcStrides(shape_, layout_); // 计算步长
-        // this->Zero(data_, count); // 数据初始化
     }
 
     template<typename T> Tensor<T>::Tensor(Size rows, Size cols, SNN::Device device, MemoryLayout layout) : device_(device), layout_(layout) {
-        if (rows == 1) { this->shape_ = Vec<Size>{cols}; } 
+        if (rows == 1) { this->shape_ = Vec<Size>{1, cols}; } 
         else { this->shape_ = Vec<Size>{rows, cols}; }
-        // data_ = arma::Cube<T>(rows, cols, 1);
         this->count_ = std::accumulate(shape_.begin(), shape_.end(), size_t(1), std::multiplies<size_t>());
         this->data_ = this->allocate(count_, MEMORY_ALIGNMENT); // 分配存储
         this->strides_ = calcStrides(shape_, layout_); // 计算步长
-        // this->Zero(data_, this->size()); // 数据初始化
     }
 
     template<typename T> Tensor<T>::Tensor(Size channels, Size rows, Size cols, SNN::Device device, MemoryLayout layout) : device_(device), layout_(layout) {
-        if (channels == 1 && rows == 1) { this->shape_ = Vec<Size>{cols}; } 
+        if (channels == 1 && rows == 1) { this->shape_ = Vec<Size>{1, cols}; } 
         else if (channels == 1) { this->shape_ = Vec<Size>{rows, cols}; } 
         else { this->shape_ = Vec<Size>{channels, rows, cols}; } 
-        // data_ = arma::Cube<T>(rows, cols, channels); //注意：armadillo的参数顺序
         this->count_ = std::accumulate(shape_.begin(), shape_.end(), size_t(1), std::multiplies<size_t>());
         this->data_ = this->allocate(count_, MEMORY_ALIGNMENT); // 分配存储
         this->strides_ = calcStrides(shape_, layout_); // 计算步长
-        // this->Zero(data_, this->size()); // 数据初始化
     }
 
     // 
@@ -953,6 +948,17 @@ namespace SNN {
     }
     // 获取张量数据的最大、最小值的索引位置
     // template<typename T> std::pair<T, T> Tensor<T>::minMaxLoc() const { }
+
+    // 获取张量的转置矩阵
+    template<typename T> Tensor<T> Tensor<T>::transpose() const {
+        Tensor<T> result(this->cols(), this->rows());
+        for (size_t i = 0; i < this->rows(); ++i) {
+            for (size_t j = 0; j < this->cols(); ++j) {
+                result[{j, i}] = (*this)[{i, j}];
+            }       
+        }
+        return result;
+    }
 #pragma endregion
 
 #pragma region 辅助函数
@@ -1026,6 +1032,18 @@ namespace SNN {
     template<typename T> bool Tensor<T>::isPowerOfTwo(size_t alignment) noexcept { return alignment > 0 && (alignment & (alignment - 1)) == 0; }
 #pragma endregion
 
+#pragma region  
+    // 计算多维索引对应的线性索引
+    template <typename T> Size Tensor<T>::toIndex(const Vec<Size>& indices) const {
+        if (indices.size() != shape_.size()) { throw std::out_of_range("Number of indices must match tensor dimensions."); }
+        Size linear_index = 0;
+        for (Size i = 0; i < indices.size(); ++i) {
+            if (indices[i] >= shape_[i]) { throw std::out_of_range("Index out of bounds for dimension " + std::to_string(i)); }
+            linear_index += indices[i] * strides_[i];
+        }
+        return linear_index;
+    }
+#pragma endregion
 
 #pragma region 静态函数
     // 静态函数：根据形状和布局计算步长
@@ -1061,8 +1079,8 @@ namespace SNN {
 #pragma endregion
 
 #pragma region 静态函数_矩阵计算
-    // 张量矩阵乘法
-    template<typename T> Tensor<T> Tensor<T>::Mult(const Tensor<T>& left, const Tensor<T>& right) {
+    // 张量矩阵乘法计算
+    template<typename T> Tensor<T> Tensor<T>::mult(const Tensor<T>& left, const Tensor<T>& right) {
         if (left.empty() || right.empty()) throw std::runtime_error("Cannot perform Mult compute, The tensor data is empty.");
         if (left.cols() != right.rows()) throw std::runtime_error("Cannot perform Mult compute, The number of left columns is not equal to the number of right rows");
         Tensor<T> result(left.rows(), right.cols());
@@ -1085,20 +1103,75 @@ namespace SNN {
         }
         return result;
     }
-#pragma endregion
+    // 张量矩阵对数计算
+    template<typename T> Tensor<T> Tensor<T>::log(const Tensor<T>& input) {
+        Tensor<T> result = input.Clone(false);//(input.size());
+        const T* src = input.data();
+        T* dst = result.data();
+        size_t n = input.size();
 
-#pragma region  
-    // 计算多维索引对应的线性索引
-    template <typename T> Size Tensor<T>::toIndex(const Vec<Size>& indices) const {
-        if (indices.size() != shape_.size()) { throw std::out_of_range("Number of indices must match tensor dimensions."); }
-        Size linear_index = 0;
-        for (Size i = 0; i < indices.size(); ++i) {
-            if (indices[i] >= shape_[i]) { throw std::out_of_range("Index out of bounds for dimension " + std::to_string(i)); }
-            linear_index += indices[i] * strides_[i];
+        for (size_t i = 0; i < n; ++i) {
+            dst[i] = std::log(src[i]);
         }
-        return linear_index;
+        return result;
+    }
+    // 张量矩阵求和计算:计算张量中所有元素值的和
+    template<typename T> T Tensor<T>::sum(const Tensor<T>& input) {
+        Tensor<T> result = input.Clone(false);//(input.size());
+        const T* ptr = input.data();
+        T total = T{0};
+        size_t n = input.size();
+        for (size_t i = 0; i < n; ++i) {
+            total += ptr[i];
+        }
+        return total;
     }
 #pragma endregion
+
+#pragma region 静态函数_数值限制
+    // 张量数据裁剪：把超过边界的数据裁剪到边界范围内
+    template <typename T> Tensor<T> Tensor<T>::clipToBounds(const Tensor<T>& input, const T minVal, const T maxVal) {
+        Tensor<T> result = input.Clone(false);//(input.size());
+        const T* src = input.data();
+        T* dst = result.data();
+        size_t n = input.size();
+
+        for (size_t i = 0; i < n; ++i) {
+            dst[i] = std::max(minVal, std::min(src[i], maxVal));
+        }
+        return result;
+    }
+    // 张量数据缩放：把张量数据整体缩放至指定范围
+    template <typename T> Tensor<T> Tensor<T>::scaleToRange(const Tensor<T>& input, const T minVal, const T maxVal) {
+        Tensor<T> result = input.Clone(false);//(input.size());
+        const T* src = input.data();
+        T* dst = result.data();
+        size_t n = input.size();
+
+        // 找到原始张量的 min/max
+        T oldMin = std::numeric_limits<T>::max();
+        T oldMax = std::numeric_limits<T>::lowest();
+        for (size_t i = 0; i < n; ++i) {
+            oldMin = std::min(oldMin, src[i]);
+            oldMax = std::max(oldMax, src[i]);
+        }
+
+        // 避免除以零（如果所有值相同）
+        if (oldMax == oldMin) {
+            for (size_t i = 0; i < n; ++i) {
+                dst[i] = (minVal + maxVal) / static_cast<T>(2);
+            }
+        } else {
+            for (size_t i = 0; i < n; ++i) {
+                T norm = (src[i] - oldMin) / (oldMax - oldMin); // [0,1]
+                dst[i] = minVal + norm * (maxVal - minVal);     // 映射到 [minVal,maxVal]
+            }
+        }
+
+        return result;
+    }
+#pragma endregion
+
 
 #pragma region 显示实例化模板对象
     // 显式实例化常用类型

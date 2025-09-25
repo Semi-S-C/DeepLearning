@@ -9,6 +9,8 @@
 #include "../Layer/Layer.hpp"
 #include "../Tensor/Tensor.hpp"
 #include "../Loss/Loss.hpp"
+#include "../Optimizer/Optimizer.hpp"
+
 #include "Network.hpp"
 // #include "../Optimizer/Optimizer.hpp"
 
@@ -166,62 +168,182 @@ public:
         return {0.0f, 0.0f};
     }
 
+    // 批推理
+
     // 批训练
-    std::pair<float, float> trainBatch(const std::vector<std::shared_ptr<Tensor<T>>>& inputs, const std::vector<std::shared_ptr<Tensor<T>>>& targets) {
+    std::pair<float, float> trainBatch(const std::vector<std::shared_ptr<Tensor<T>>>& inputs, const std::vector<std::shared_ptr<Tensor<T>>>& targets, bool isTrain = true) {
         // 参数验证
         if (inputs.empty() || targets.empty()) { return { 0.0f, 0.0f }; }
 
         // 初始化过程变量
-        float totalLoss = 0; int correct = 0;
+        // float totalLoss = 0; //int correct = 0;
         for (auto& layer : this->layers_) { layer->initGradient(); } // 清理梯度 layerGradients.clear();
 
         // 数据前处理 (例如 图像增强 等)
 
-        // 将输入数据按行堆叠
-        // std::shared_ptr<Tensor<T>> stackInput = stackBatch(inputs);
-        std::shared_ptr<Tensor<T>> batchTarget = stackBatch(targets); // 将输入数据按行堆叠
-        // batchTarget->summary();
-
-        // // 将所有输入堆叠成一个批次矩阵
-        // // cv::Mat batchInput = stackBatch(pre_inputs);
-        // // 通过所有层进行前向传播
-        // // cv::Mat currentOutput = batchInput;
-
-        // 将输入数据按行堆叠，用于批量前向传播
-        std::shared_ptr<Tensor<T>> batchInput = stackBatch(inputs);
+        // 将输入数据和真实标签数据按行堆叠, 形成一个批次矩阵
+        std::shared_ptr<Tensor<T>> batchTarget = stackBatch(targets); // 将标签数据按行堆叠
+        std::shared_ptr<Tensor<T>> batchInput = stackBatch(inputs); // 将输入数据按行堆叠
         std::shared_ptr<Tensor<T>> batchOutput = batchInput;
 
-        // batchOutput->summary();
-
-        batchOutput->summary();
         // 前向传播
         for (auto& layer : this->layers_) { 
+            // std::cout << layer->Name() << std::endl;
             batchOutput = layer->forward(batchOutput); 
-            std::cout << "run: " << layer->Name() << std::endl;
-            batchOutput->summary(); } // 清理梯度 layerGradients.clear();
-        // 计算损失和准确率
-        totalLoss = Loss<T>::compute(batchOutput, batchTarget, "CROSS_ENTROPY");
-        // totalLoss = LossFunction::compute_loss(outputs, targets, LossFunction::LossType::CROSS_ENTROPY);
+            // batchOutput->summary();
+        }
+        batchTarget->summary();
+        batchOutput->summary();
 
-        // correct = count_correct(outputs, targets);  //计算准确率
-        // std::cout << " - total_loss: " << totalLoss << " - correct: " << correct << std::endl;
+        // 计算准确率： 遍历所有样本进行预测准确性检查, 对于 i = 1, 2, ..., N（N为样本总数）
+        float correct = 0;
+        for (Size i = 0; i < batchOutput->rows(); ++i) {
+            // 在第i个样本的预测概率中找到最大值及其位置
+            T maxVal =(*batchOutput)[{i,0}];
+            int labelIndex = 0; int predIndex = 0; 
+            for (Size j = 1; j < batchOutput->cols(); ++j) {
+                // 找到标签为1的位置
+                if ((*batchTarget)[{i,j}] == T{1}) {
+                    labelIndex = j;
+                }
+                // 找到预测值最大的位置
+                if ((*batchOutput)[{i,j}] > maxVal) {
+                    maxVal = (*batchOutput)[{i,j}];
+                    predIndex = j;
+                }
+            }
+            // 比较预测类别与真实类别，判断预测是否正确
+            if(labelIndex == predIndex) correct++;
+        }
+        float acc = correct / static_cast<float>(batchOutput->rows()); // 计算准确率
+        std::cout << "accuracy: " << acc << std::endl;
 
+        // 计算损失：根据模式选择分支：计算反向传播梯度，但不更新参数
+        if (isTrain == false) {
+            // 推理模式：只需要拿到预测概率 / log(its)
+            // 可以计算准确率 / 打印预测值等
+            // correct = count_correct(outputs, targets);  //计算准确率
+            // std::cout << " - total_loss: " << totalLoss << " - correct: " << correct << std::endl;
+
+            // // 例如：取最大概率的类别作为预测
+            // int correct = 0;
+            // for (Size row = 0; row < batchTarget->rows(); ++row) {
+            //     for (Size col = 0; col < batchTarget->cols(); ++col) {
+            //         if((*batchTarget)[{row,col}] == T{1} && (*batchOutput)[{row,col}] == T{1}) correct++;
+            //     }
+            // }
+            // float acc = static_cast<float>(correct) / static_cast<float>(batchOutput->rows()); // 计算准确率
+            // std::cout << "accuracy: " << acc << std::endl;
+        } else {
+            // 训练模式：
+            // 假设使用交叉熵损失函数 CrossEntropyLoss ，且最后一层是 Softmax 激活函数，对于 softmax 层的梯度计算公式可以简化成：∂L/∂z = y^−y (y^为预测值，y为真实值,即预测概率减去真实标签 one-hot 向量)，完全没必要再对 Softmax 调 `backward`，因为 Loss 的梯度已经把 Softmax 的导数合并进去了
+            bool isUseCEAndLastSoftmax = (this->loss_ == "CE") && (this->layers_.back()->Type() == "Softmax");
+            
+            // 1.计算损失（交叉熵）
+            float meanLoss = Loss<T>::compute(batchOutput, batchTarget, this->loss_);
+            std::cout << "meanLoss: " << meanLoss << std::endl;
+            // 检测平均损失是否为 NaN/Inf ：在浮点数中，NaN（Not a Number）有个特点：任何涉及 NaN 的比较结果都是 false，包括它和自己比较。例如：NaN == NaN 的结果是 false。所以 !(loss == loss) 的逻辑就是在检查 loss 是否为 NaN。
+            if (!(meanLoss == meanLoss) || std::isinf(meanLoss)) { std::cout << "NetworkSequential.train: meanLoss is NaN or Inf, lr=" << this->learningRate_; }
+
+            // 2.计算损失函数对预测值的梯度
+            std::shared_ptr<Tensor<T>> grad = Loss<T>::gradient(batchOutput, batchTarget, this->loss_, this->layers_.back()->Type());// isUseCEAndLastSoftmax);
+            std::cout << "grad: ";// << std::endl;
+            grad->summary();
+
+            // 3.反向传播 (backward)
+            if (isUseCEAndLastSoftmax){
+                // 反向传播: 跳过 Softmax, 从输出层向输入层逐层反向传播梯度, 数学原理：应用链式法则计算每层的梯度, 遍历顺序：从最后一层(L)到第一层(1)
+                for (int i = static_cast<int>( this->layers_.size()) - 2; i >= 0; --i) {
+                    std::cout <<"backward: " << this->layers_[i]->Name() << std::endl;
+                    grad = this->layers_[i]->backward(grad);
+                    grad->summary();
+                    // 存储当前层的梯度信息
+                    // 用途：
+                    // 1. 调试和监控：观察各层梯度的分布和变化
+                    // 2. 梯度裁剪：防止梯度爆炸
+                    // 3. 分析收敛性：检查梯度是否趋于零（梯度消失）
+                    // 4. 可视化：绘制梯度流动图
+                    // layerGradients.push_back(grad.clone());
+                }
+            } else {
+                // 反向传播: 从输出层向输入层逐层反向传播梯度, 数学原理：应用链式法则计算每层的梯度, 遍历顺序：从最后一层(L)到第一层(1)
+                for (int i = static_cast<int>( this->layers_.size()) - 1; i >= 0; --i) {
+                    // 调用当前层的反向传播函数
+                    // 数学含义：计算当前层对前一层的梯度传播
+                    // grad_input = layers[i].backward(grad_output)
+                    // 
+                    // 在每层的backward函数中通常执行：
+                    // 1. 计算权重梯度：∂L/∂W^(i) = grad × (a^(i-1))^T
+                    // 2. 计算偏置梯度：∂L/∂b^(i) = sum(grad, axis=0)
+                    // 3. 计算传播到前一层的梯度：grad_prev = W^(i)^T × grad ⊙ σ'(z^(i-1))
+                    // 4. 返回grad_prev用于下一次迭代
+                    grad = this->layers_[i]->backward(grad);
+                    // 存储当前层的梯度信息
+                    // 用途：
+                    // 1. 调试和监控：观察各层梯度的分布和变化
+                    // 2. 梯度裁剪：防止梯度爆炸
+                    // 3. 分析收敛性：检查梯度是否趋于零（梯度消失）
+                    // 4. 可视化：绘制梯度流动图
+                    // layerGradients.push_back(grad.clone());
+                }
+            }
+
+            // 使用优化器更新参数
+            Optimizer<T>::zeroGradient(this->layers_);  // 清空上一批次的梯度，避免累积
+            Optimizer<T>::update(this->layers_, this->learningRate_, this->loss_);
+
+
+        // // (a) 计算平均损失
+
+        //     // 1.计算损失
+        //     float meanLoss = Loss<T>::compute(batchOutput, batchTarget, this->loss_);// "CROSS_ENTROPY");
+        //     std::cout << "meanLoss: " << meanLoss;// << " - correct: " << correct << std::endl;
+        //     // 检测平均损失是否为 NaN/Inf ：在浮点数中，NaN（Not a Number）有个特点：任何涉及 NaN 的比较结果都是 false，包括它和自己比较。例如：NaN == NaN 的结果是 false。所以 !(loss == loss) 的逻辑就是在检查 loss 是否为 NaN。
+        //     if (!(meanLoss == meanLoss) || std::isinf(meanLoss)) {
+        //         std::cout << "NetworkSequential.train: meanLoss is NaN or Inf, lr=" << this->learningRate_;
+        //         // LOG(WARNING) << "NetworkSequential.train: meanLoss is NaN or Inf, lr=" << this->learningRate_;
+        //     }
+
+        // // 2. 计算损失对输出的梯度 dL/dp ： 注意：如果最后一层是 Softmax，这里得到的是 dL/dp，需要传给 softmax.backward
+        // std::shared_ptr<Tensor<T>> grad;
+        // if (this->layers_.back()->type() == "Softmax") {
+        //     grad = Loss<T>::gradient(batchOutput, batchTarget);
+        //     grad = this->layers_.back()->backward(grad);  // 专门处理 Softmax 的梯度传播
+        // } else {
+        //     grad = Loss<T>::gradient(batchOutput, batchTarget);
+        // }
+        // // // 2. 计算损失对输出的梯度 dL/dp ： 注意：如果最后一层是 Softmax，这里得到的是 dL/dp，需要传给 softmax.backward
+        // // std::shared_ptr<Tensor<T>> gradLoss = Loss<T>::gradient(batchOutput, batchTarget);
+
+        // // 3. 反向传播 (从最后一层开始)
+        // for (auto& layer : this->layers_) { 
+        //     grad = layer->backward(grad); 
+        //     // std::cout << "run backward: " << layer->Name() << std::endl;
+        //     // grad->summary(); 
+        // } // 清理梯度 layerGradients.clear();
+
+        
+        // // 4. 参数更新
+        // for (auto& layer : this->layers_) {
+        //     layer->updateParams(this->learningRate_); // 假设你在每层里实现了 update
+        // }
+  
         // // 反向传播 计算梯度
 
-        //  // 第一步：计算输出层的初始梯度
-        //  // 数学原理：对于交叉熵损失函数和Softmax激活函数的组合
-        //  // ∂L/∂ŷ = (ŷ - y) / N
-        //  // 其中：
-        //  // - outputs (ŷ): 网络预测输出 (batch_size × num_classes)
-        //  // - targets (y): 真实标签的one-hot编码 (batch_size × num_classes)
-        //  // - inputs.size(): 批量大小N，用于梯度归一化
-        //  // - 除以批量大小是为了计算平均梯度，避免梯度随批量大小线性增长
-        // Tensor<T> grad = (outputs - targets) / static_cast<float>(inputs.size());
+        // // 第一步：计算输出层的初始梯度
+        // // 数学原理：对于交叉熵损失函数和Softmax激活函数的组合
+        // // ∂L/∂ŷ = (ŷ - y) / N
+        // // 其中：
+        // // - outputs (ŷ): 网络预测输出 (batch_size × num_classes)
+        // // - targets (y): 真实标签的one-hot编码 (batch_size × num_classes)
+        // // - inputs.size(): 批量大小N，用于梯度归一化
+        // // - 除以批量大小是为了计算平均梯度，避免梯度随批量大小线性增长
+        // Tensor<T> grad = (batchOutput - targets) / static_cast<float>(inputs.size());
 
         // // 第二步：从输出层向输入层逐层反向传播梯度
         // // 数学原理：应用链式法则计算每层的梯度
         // // 遍历顺序：从最后一层(L)到第一层(1)
-        // for (int i = static_cast<int>(layers.size()) - 1; i >= 0; --i) {
+        // for (int i = static_cast<int>(this->layers_.size()) - 1; i >= 0; --i) {
 
         //     // 调用当前层的反向传播函数
         //     // 数学含义：计算当前层对前一层的梯度传播
@@ -232,7 +354,7 @@ public:
         //     // 2. 计算偏置梯度：∂L/∂b^(i) = sum(grad, axis=0)
         //     // 3. 计算传播到前一层的梯度：grad_prev = W^(i)^T × grad ⊙ σ'(z^(i-1))
         //     // 4. 返回grad_prev用于下一次迭代
-        //     grad = layers[i].backward(grad);
+        //     grad = this->layers_[i]->backward(grad);
 
         //     // 存储当前层的梯度信息
         //     // 用途：
@@ -240,10 +362,10 @@ public:
         //     // 2. 梯度裁剪：防止梯度爆炸
         //     // 3. 分析收敛性：检查梯度是否趋于零（梯度消失）
         //     // 4. 可视化：绘制梯度流动图
-        //     layerGradients.push_back(grad.clone());
+        //     // layerGradients.push_back(grad.clone());
         // }
 
-        // // 更新参数(权重和偏置)
+        // 更新参数(权重和偏置)
         // for (auto& layer : layers) {
         //     if (optimizerType == "adam") {
         //         layer.update_adam(learningRate);
@@ -253,8 +375,9 @@ public:
         //     }
         // }
 
-        // // 返回当前批次的总损失和准确率
+        // 返回当前批次的总损失和准确率
         // return { totalLoss, static_cast<float>(correct) / inputs.size() };
+        }
 
         // 返回批前向传播结果
         // return outputs;

@@ -15,7 +15,8 @@ using namespace std;
 template <typename T> class LayerReLU : public LayerWithoutParam<T> {
 private:
     // Tensor<T> cached_input_; // 缓存前向输入用于反向传播中的门控
-    std::shared_ptr<Tensor<T>> cached_input_; // 缓存输入用于反向传播
+    // std::shared_ptr<Tensor<T>> cached_input_; // 缓存输入用于反向传播
+    std::shared_ptr<Tensor<T>> cached_output_; // 缓存输出用于反向传播
 public:
 #pragma region 构造和析构
     // 析构函数
@@ -35,15 +36,35 @@ public:
     std::shared_ptr<Tensor<T>> forward(const std::shared_ptr<Tensor<T>>& input) override {         // 缓存输入数据，用于反向传播
         // 参数验证: 输入矩阵行数 应该等于 权重矩阵列数
         if (input->empty()) { throw std::runtime_error("Failure to forward: Input tensor is empty"); }
-        cached_input_ = input; // input.Clone(true);  // 缓存输入数据指针 用于 backward
+        // cached_input_ = input; // input.Clone(true);  // 缓存输入数据指针 用于 backward
+        // cached_input_->summary();
         std::shared_ptr<Tensor<T>> output = std::make_shared<Tensor<T>>(input->Shape());
         T* psrc = input->data();
         T* pdst = output->data();
         for (size_t i = 0; i < input->size(); i++) {
            pdst[i] =  psrc[i] > 0 ?  psrc[i] : 0;
         }
+        // output->summary();
+        cached_output_ = output; // output.Clone(true);  // 缓存输出数据指针 用于 backward
         return output;
+        // 注：使用ReLU激活函数进行前向传播时，应该缓存哪个数据作为反向传播时使用
+        // 前向传播需要缓存什么? 有些框架也会缓存 ReLU 的输出 y，因为输出里 0 的位置和输入 x ≤ 0 的位置完全一致，所以两者都能作为 mask 用来计算反向传播。
      }
+    // 反向传播：传入 grad_output [N,out]，返回 grad_input [N,in]，并累计 grad_weight/grad_bias
+    std::shared_ptr<Tensor<T>> backward(const std::shared_ptr<Tensor<T>>& grad_output) override {         // 缓存输入数据，用于反向传播
+        cached_output_->summary();
+        // 计算 reLU 激活函数的梯度: ReLU的导数：x > 0 ? 1 : 0
+        std::shared_ptr<Tensor<T>> grad = std::make_shared<Tensor<T>>(grad_output->rows(), grad_output->cols());
+        for (size_t i = 0; i < cached_output_->rows(); ++i) {
+            for (size_t j = 0; j < cached_output_->cols(); ++j) {
+                if ((*cached_output_)[{i,j}] <= 0)
+                    (*grad)[{i,j}] = 0;
+                else
+                    (*grad)[{i,j}] = (*grad_output)[{i,j}];
+            }      
+        }     
+        return grad;
+    }
 
     // // 前向传播  output = input > 0 ? input : 0; 
     // Tensor<T> forward(const Tensor<T>& input) override { 

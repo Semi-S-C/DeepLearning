@@ -72,6 +72,71 @@ public:
 
         return output;
     }
+    // // 批量前向传播: 对每一行分别使用 softmax 激活函数
+    // std::shared_ptr<Tensor<T>> forward(const std::shared_ptr<Tensor<T>>& grad_output) override {
+    //     const Size N = grad_output->rows();
+    //     const Size C = grad_output->cols();
+    //     // Tensor<T> grad_input = Tensor<T>::Create(T{0}, N, C);
+    //     std::shared_ptr<Tensor<T>> grad_input = std::make_shared<Tensor<T>>(T{0}, grad_output->rows(), grad_output->cols());
+    //     if (fused_ce_backward_) {
+    //         // grad_output 在融合模式下传入的是 one-hot 标签 y
+    //         for (Size n = 0; n < N; ++n) {
+    //             for (Size i = 0; i < C; ++i) {
+    //                 (*grad_input)[{n,i}] = static_cast<T>((static_cast<double>((*cached_output_)[{n,i}]) - static_cast<double>((*grad_output)[{n,i}])) / static_cast<double>(N));
+    //             }
+    //         }
+    //         return grad_input;
+    //     }
+    //     // 非融合：sdot = sum_j dL/dy_j * y_j，grad_in_i = y_i * (dL/dy_i - sdot)
+    //     for (Size n = 0; n < N; ++n) {
+    //         T sdot = T{0};
+    //         for (Size j = 0; j < C; ++j) sdot +=  (*grad_output)[{n,j}] * (*cached_output_)[{n,j}];
+    //         for (Size i = 0; i < C; ++i) {
+    //             (*grad_input)[{n,i}] = (*cached_output_)[{n,i}] * ((*grad_output)[{n,i}] - sdot);
+    //         }
+    //     }
+    //     return grad_input;
+    // }
+
+    // 反向传播：传入 grad_output [N,out]，返回 grad_input [N,in]，并累计 grad_weight/grad_bias
+    std::shared_ptr<Tensor<T>> backward(const std::shared_ptr<Tensor<T>>& grad_output) override {
+        if (!cached_output_) { throw std::runtime_error("Failure to backward: No cached output"); }
+
+        auto grad_input = std::make_shared<Tensor<T>>(cached_output_->Shape());
+
+        std::cout << "Softmax backward: " << std::endl;
+        std::cout << "cached_output_: ";// << std::endl;
+        cached_output_->summary();
+        std::cout << "grad_input: ";// << std::endl;
+        grad_input->summary();
+
+        const size_t rows = cached_output_->rows();
+        const size_t cols = cached_output_->cols();
+        
+        const T* y = cached_output_->data();   // softmax 输出
+        const T* gy = grad_output->data();     // 上游梯度
+        T* gx = grad_input->data();            // 本层输入梯度
+
+        for (size_t i = 0; i < rows; ++i) {
+            const T* y_row = y + i * cols;
+            const T* gy_row = gy + i * cols;
+            T* gx_row = gx + i * cols;
+
+            // 计算 dot(y, gy)
+            T dot = 0;
+            for (size_t j = 0; j < cols; ++j) {
+                dot += y_row[j] * gy_row[j];
+            }
+
+            // grad_input = y * (gy - dot)
+            for (size_t j = 0; j < cols; ++j) {
+                gx_row[j] = y_row[j] * (gy_row[j] - dot);
+            }
+        }
+
+        return grad_input;
+    }
+
 
     // // 批量前向传播: 对每一行分别使用 softmax 激活函数，使得结果输出至[0,1]区间 数学公式：f(z_i) = e^{z_i} / Σ_j e^{z_j}  
     // std::shared_ptr<Tensor<T>> forward(const std::shared_ptr<Tensor<T>>& input) override {         // 缓存输入数据，用于反向传播
